@@ -268,7 +268,7 @@ function toast(text) {
 // Берём только рыночные данные (цены, история, новости) из forecast.json;
 // поля прогнозов (forecast/checkpoints/scenarios) не используем.
 const DATA_URL =
-  "https://raw.githubusercontent.com/AIisik/elfi-miniapp-data/main/data/forecast.json";
+  "https://elfi-forecast-api.alisik.workers.dev";
 function toState(json) {
   const assets = (json.assets || []).map((a) => ({
     key: a.key,
