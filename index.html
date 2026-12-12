@@ -1,17 +1,39 @@
 <!doctype html>
 <html lang="ru">
   <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f7f5" />
-    <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
-    <link rel="stylesheet" href="css/style.css" />
-    <title>Ожидание данных</title>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Miya • Биржа</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script src="/assets/fullscreen.js?v=2-76c4a3c089"></script>
+    <link rel="stylesheet" href="css/style.css?v=5" />
   </head>
   <body>
-    <main aria-live="polite">
-      <h1 id="waiting-message">Ожидание данных</h1>
-    </main>
-    <script src="js/app.js" defer></script>
+    <header>
+      <div class="brand row">
+        <svg width="32" height="32" viewBox="0 0 32 32">
+          <rect width="32" height="32" rx="10" fill="#bba5ff" />
+          <path
+            d="M5 22 7 8l9 8 9-8 2 14M10 22l3-3m6 0 3 3"
+            stroke="#151022"
+            stroke-width="3"
+            stroke-linejoin="round"
+            fill="none"
+          /></svg
+        >miya<span>Биржа</span>
+      </div>
+      <div class="row">
+        <div id="clock" class="status">Подключение</div>
+        <button class="ghost" id="help" aria-label="Как играть"></button>
+      </div>
+    </header>
+    <main><section>Загружаю котировки…</section></main>
+    <nav hidden></nav>
+    <dialog></dialog>
+    <div id="toast" hidden role="status"></div>
+    <script src="js/app.js?v=5"></script>
   </body>
 </html>
