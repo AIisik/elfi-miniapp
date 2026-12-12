@@ -43,9 +43,7 @@ body {
   font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
 }
-button,
-input,
-select {
+button {
   font: inherit;
   color: inherit;
   border: 0;
@@ -68,9 +66,7 @@ button:disabled {
   opacity: 0.42;
   cursor: default;
 }
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
+button:focus-visible {
   outline: 2px solid var(--accent);
 }
 h1,
@@ -285,26 +281,13 @@ section {
   background: #c0acff21;
   color: var(--accent);
 }
-.primary,
-.sell,
-.buy {
+.primary {
   padding: 14px;
   font-size: 15px;
   border-radius: 14px;
   color: #0c1320;
   background: var(--accent);
   font-weight: 700;
-}
-.buy {
-  background: var(--green);
-}
-.sell {
-  background: #ff79881c;
-  color: var(--red);
-}
-.sell.solid {
-  background: var(--red);
-  color: #180f12;
 }
 .instrument {
   display: grid;
@@ -404,23 +387,6 @@ dialog::backdrop {
 }
 body:has(dialog[open]) {
   overflow: hidden;
-}
-input,
-select {
-  width: 100%;
-  font-size: 17px;
-}
-input {
-  font-size: 21px;
-  font-weight: 600;
-  margin-top: 5px;
-}
-label {
-  color: var(--muted);
-  font-size: 13px;
-}
-label input {
-  color: white;
 }
 #toast {
   pointer-events: none;
