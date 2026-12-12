@@ -31,7 +31,15 @@ h1 {
   font-weight: 500;
   letter-spacing: -0.045em;
   line-height: 1.2;
+  opacity: 1;
+  -webkit-animation: breathe 2.4s ease-in-out infinite;
   animation: breathe 2.4s ease-in-out infinite;
+  will-change: opacity;
+}
+
+@-webkit-keyframes breathe {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.48; }
 }
 
 @keyframes breathe {
@@ -39,6 +47,30 @@ h1 {
   50% { opacity: 0.48; }
 }
 
+/* Softer fade used when the device asks for reduced motion instead of no
+   motion at all, so the waiting state still reads as "alive" on phones with
+   that accessibility option switched on. */
+@-webkit-keyframes breathe-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.62; }
+}
+
+@keyframes breathe-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.62; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  h1 { animation: none; }
+  h1 {
+    -webkit-animation: breathe-soft 3.6s ease-in-out infinite;
+    animation: breathe-soft 3.6s ease-in-out infinite;
+  }
+}
+
+/* Only pause while the page is genuinely in the background. Applied by JS as a
+   class (never as an inline style) so a wrong visibility reading can't leave
+   the animation stuck in the paused state forever. */
+h1.is-paused {
+  -webkit-animation-play-state: paused;
+  animation-play-state: paused;
 }
