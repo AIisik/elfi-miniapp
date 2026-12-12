@@ -150,7 +150,7 @@ function market() {
  <div class="line"><h1>${price(a.price)} $</h1><span class="badge ${tone(v)}">${pct(v)}</span></div>
  <div id="plot">${graph(h)}<div hidden id="cursor"></div><div hidden id="tip"></div></div>
  <div class="line"><small>Мин. ${price(Math.min(...h))}</small><small>${span ? "≈ " + num(span) + " ч" : "Первая цена"}</small><small>Макс. ${price(Math.max(...h))}</small></div>
- <div class="line">${seg({ 1: "1 ч", 6: "6 ч", 12: "12 ч", 24: "24 ч" }, hours, "hours")}
+ <div class="line">${seg({ 1: "1 ч", 6: "6 ч", 12: "12 ч", 24: "24 ч", 168: "7 д" }, hours, "hours")}
  ${action("chart", icon(candles ? "market" : "candle"), "ghost")}</div>
  </section>
  </div><section class="watch"><div class="line"><h2>Котировки</h2><small>за период</small></div>${seg(groups, group, "group", "filter")}${watch}</section></div>
