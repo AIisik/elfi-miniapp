@@ -72,7 +72,8 @@ let D,
   hours = 24,
   candles = false,
   busy = false,
-  timer;
+  timer,
+  staleRefresh = 0;
 const asset = (k = key) => D.assets.find((a) => a.key === k),
   delta = (h) => h.at(-1) / h[0] - 1;
 function series(a) {
@@ -245,6 +246,10 @@ function clock() {
         ":" +
         String(left % 60).padStart(2, "0")
       : "Ждём цену";
+  if (left <= 0 && Date.now() - staleRefresh > 10000) {
+    staleRefresh = Date.now();
+    refresh();
+  }
 }
 function modal(title, content) {
   dialog.innerHTML = `<div class="stack"><div class="line"><h2>${title}</h2>${action("close", icon("close"), "ghost")}</div>${content}</div>`;
