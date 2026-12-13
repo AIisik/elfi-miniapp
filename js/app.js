@@ -9,8 +9,8 @@ window.tgFullscreen?.(
   /^(tdesktop|macos|unigram)$/.test(tg?.platform),
 );
 if (tg?.isVersionAtLeast("6.9")) {
-  tg.setHeaderColor("#0b0d12");
-  tg.setBackgroundColor("#0b0d12");
+  tg.setHeaderColor("#161B22");
+  tg.setBackgroundColor("#161B22");
 }
 const icons = {
   market: "M3 19V5m0 14h18M6 14l5-5 4 3 6-7m-5 0h5v5",
@@ -67,19 +67,35 @@ const seg = (map, current, cmd, cls = "seg") =>
     .join("")}</div>`;
 let D,
   tab = "market",
-  key = "mia",
+  key = null,
   group = "all",
   hours = 24,
+  viewHours = null,
+  viewOffsetHours = 0,
+  selectedNews = null,
+  showAllNews = false,
+  zoomMarker = null,
   candles = false,
   busy = false,
   timer,
   staleRefresh = 0;
 const asset = (k = key) => D.assets.find((a) => a.key === k),
-  delta = (h) => h.at(-1) / h[0] - 1;
+  delta = (h) => h.at(-1) / h[0] - 1,
+  deltaForHours = (a, periodHours) => {
+    const history = a.history;
+    const samples = Math.max(1, Math.round((periodHours * 3600) / D.tick));
+    const base = history[Math.max(0, history.length - 1 - samples)] || a.price;
+    return a.price / base - 1;
+  },
+  delta24 = (a) => deltaForHours(a, 24),
+  periodLabel = (period) => ({ 24: "1 дн", 168: "7 дн", 720: "1 мес" })[period] || `${period} ч`;
 function series(a) {
   const h = [...a.history];
   h[h.length - 1] = a.price;
-  return h.slice(-1 - (hours * 3600) / D.tick);
+  const count = Math.max(2, Math.floor(((viewHours ?? hours) * 3600) / D.tick) + 1);
+  const offset = Math.round((viewOffsetHours * 3600) / D.tick);
+  const end = Math.max(1, h.length - offset);
+  return h.slice(Math.max(0, end - count), end);
 }
 function graph(h, mini = false) {
   const low = Math.min(...h),
@@ -96,7 +112,7 @@ function graph(h, mini = false) {
       (v, i) => (i ? "L" : "M") + x(i).toFixed(2) + " " + y(v).toFixed(2),
     )
     .join("");
-  const color = delta(h) < 0 ? "#ff7988" : "#57e7b0";
+  const color = delta(h) < 0 ? "#E27D87" : "#69C7A7";
   let body = `<path d="${path}" stroke="${color}" fill="none" stroke-width="${mini ? 1.7 : 2.5}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
   if (!mini) {
     if (candles && h.length > 1) {
@@ -107,72 +123,89 @@ function graph(h, mini = false) {
           c = block.at(-1),
           cx = (x(i) + x(i + block.length - 1)) / 2,
           w = Math.min(30, 0.65 * (x(i + block.length - 1) - x(i)));
-        const paint = c >= o ? "#57e7b0" : "#ff7988";
+        const paint = c >= o ? "#69C7A7" : "#E27D87";
         body += `<path stroke="${paint}" stroke-width="2" d="M${cx} ${y(Math.max(...block))}V${y(Math.min(...block))}"/><rect x="${cx - w / 2}" y="${Math.min(y(o), y(c))}" width="${w}" height="${Math.max(2, Math.abs(y(o) - y(c)))}" rx="2" fill="${paint}"/>`;
       }
     } else {
       body += `<defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".29"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${path}V200H3Z" fill="url(#wash)"/><circle cx="${x(h.length - 1)}" cy="${y(h.at(-1))}" r="6" fill="${color}"/>`;
     }
-    body =
-      [16, 72, 128, 184]
-        .map(
-          (v) =>
-            `<path d="M0 ${v}H600" stroke="#333741" stroke-dasharray="5 6"/>`,
-        )
-        .join("") + body;
+    const ticks = [16, 72, 128, 184];
+    const startIndex = Math.max(0, D.times.length - h.length - Math.round((viewOffsetHours * 3600) / D.tick));
+    const xLabels = [0, .25, .5, .75, 1].map((p) => {
+      const i = Math.round(p * (h.length - 1));
+      const stamp = D.times[startIndex + i] || D.updated - (h.length - 1 - i) * D.tick;
+      const label = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", ...((viewHours ?? hours) >= 24 ? { day: "2-digit", month: "2-digit" } : {}) }).format(new Date(stamp * 1000));
+      return `<text x="${x(i)}" y="198" text-anchor="${p === 0 ? "start" : p === 1 ? "end" : "middle"}" fill="#a8acb9" font-size="10">${label}</text>`;
+    }).join("");
+    body = ticks.map((v) => `<path d="M0 ${v}H600" stroke="#2B3139" stroke-dasharray="5 6"/>`).join("") + body + xLabels;
   }
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${body}</svg>`;
+}
+function priceAxis(h) {
+  const low = Math.min(...h), high = Math.max(...h), span = high - low || 1;
+  return `<div class="price-axis" aria-label="Шкала стоимости">${[0, 1 / 3, 2 / 3, 1].map((p) => `<span>${price(high - span * p)}</span>`).join("")}</div>`;
 }
 function identity(a, caption) {
   return `<div class="row">${coin(a.key)}<div>${a.name}<small>${caption}</small></div></div>`;
 }
+function landing() {
+  const rows = D.assets.map((a) => {
+    const d = delta24(a);
+    return action(
+      "asset:" + a.key,
+      `${identity(a, groups[a.group] || a.group)}<div class="landing-price">${price(a.price)} $<small class="${tone(d)}">${pct(d)}</small></div><span class="landing-arrow ${d > 0 ? "up" : d < 0 ? "down" : "flat"}" aria-label="${d > 0 ? "Курс растёт" : d < 0 ? "Курс падает" : "Курс без изменений"}">${d > 0 ? "↗" : d < 0 ? "↘" : "→"}</span>`,
+      "landing-card",
+    );
+  }).join("");
+  return `<section class="landing-panel"><div class="landing-intro"><span class="eyebrow">МИРОВОЙ РЫНОК</span><h1>Выберите валюту</h1><p>Изменение цен показано за 24 часа. Нажмите на актив, чтобы открыть курс и историю.</p></div><div class="landing-list">${rows}</div></section>`;
+}
+function newsImpact(a, news) {
+  if (!news) return "";
+  const index = D.times.findIndex((stamp) => stamp >= news.time);
+  if (index <= 0 || index >= a.history.length) {
+    return `<section class="news-impact stack"><h3>Новость и курс</h3><p>${news.text}</p><small>${time(news.time, true)} · Нет котировки до и после публикации, чтобы сравнить реакцию.</small></section>`;
+  }
+  const before = a.history[index - 1];
+  const after = a.history[index];
+  const change = after / before - 1;
+  return `<section class="news-impact stack"><div class="line"><h3>Реакция курса на новость</h3><small>${time(news.time, true)}</small></div><p>${news.text}</p><div class="news-reaction"><div><small>До публикации</small><b>${price(before)} $</b></div><span aria-hidden="true">→</span><div><small>Первая котировка после</small><b>${price(after)} $</b></div><div class="right"><small>Изменение</small><b class="${tone(change)}">${pct(change)}</b></div></div><small>Сравнение соседних котировок вокруг времени публикации; совпадение по времени не подтверждает, что причиной движения была только эта новость.</small></section>`;
+}
 function market() {
+  if (!key) return landing();
   const a = asset(),
     h = series(a),
-    v = delta(h),
-    count = h.length - 1,
-    span = (count * D.tick) / 3600;
-  const watch = D.assets
-    .filter((b) => group === "all" || b.group === group)
-    .map((b) => {
-      const data = series(b),
-        d = delta(data);
-      return action(
-        "asset:" + b.key,
-        identity(b, b.key.toUpperCase()) +
-          graph(data, true) +
-          `<div class="right">${price(b.price)} $<small class="${tone(d)}">${pct(d)}</small></div>`,
-        "instrument" + (b.key === key ? " active" : ""),
-      );
-    })
-    .join("");
-  return `<div class="grid"><div><section class="hero stack">
+    v = deltaForHours(a, hours);
+  return `<div class="rate-page">${action("back", "← Вернуться", "back-button")}<section class="hero stack rate-hero">
  <div class="line"><h2>${identity(a, a.key.toUpperCase() + " / $")}</h2><span class="mini">${groups[a.group].toUpperCase()}</span></div>
- <div class="line"><h1>${price(a.price)} $</h1><span class="badge ${tone(v)}">${pct(v)}</span></div>
- <div id="plot">${graph(h)}<div hidden id="cursor"></div><div hidden id="tip"></div></div>
- <div class="line"><small>Мин. ${price(Math.min(...h))}</small><small>${span ? "≈ " + num(span) + " ч" : "Первая цена"}</small><small>Макс. ${price(Math.max(...h))}</small></div>
- <div class="line">${seg({ 1: "1 ч", 6: "6 ч", 12: "12 ч", 24: "24 ч", 168: "7 д" }, hours, "hours")}
+ <div class="line"><h1>${price(a.price)} $</h1><div class="right"><span class="badge ${tone(v)}">${pct(v)}</span><small>за ${periodLabel(hours)}</small></div></div>
+ <div class="plot-layout">${priceAxis(h)}<div id="plot">${graph(h)}<div hidden id="cursor"></div><div hidden id="tip"></div></div></div>
+ <div class="chart-legend"><span>Стоимость, $</span><span>Время, МСК</span></div>
+ <div class="line chart-controls">${seg({ 24: "1 дн", 168: "7 дн", 720: "1 мес" }, hours, "hours")}
  ${action("chart", icon(candles ? "market" : "candle"), "ghost")}</div>
  </section>
- </div><section class="watch"><div class="line"><h2>Котировки</h2><small>за период</small></div>${seg(groups, group, "group", "filter")}${watch}</section></div>
- <section class="stack"><h3>${a.name} • о бумаге</h3>
+ ${newsImpact(a, selectedNews)}
+ <section class="stack rate-about"><h3>${a.name} • о бумаге</h3>
  <p>${a.vol ? "Обычный размах за день около " + num(a.vol * 100) + "%. Новости могут резко изменить цену." : "Вклад растёт с каждым обновлением."} Типичный рост за сутки ${pct(a.growth)}.</p></section>`;
 }
 function pulse() {
   const ranked = D.assets
     .filter((a) => a.vol)
-    .map((a) => ({ ...a, d: delta(a.history) }))
+    .map((a) => ({ ...a, d: delta24(a) }))
     .sort((a, b) => b.d - a.d);
   const growing = ranked.filter((a) => a.d > 0).length,
     falling = ranked.filter((a) => a.d < 0).length;
-  return `<section class="stack"><h2>Пульс рынка</h2>
+  return `<section class="stack"><h2>Пульс рынка · 24 ч</h2>
  <div class="line"><b class="pos">Растут ↑ ${growing}</b><b class="neg">Падают ↓ ${falling}</b></div>
  <div class="bar"><i style="width:${(100 * growing) / ranked.length}%;background:var(--green)"></i><i style="margin-left:auto;width:${(100 * falling) / ranked.length}%;background:var(--red)"></i></div>
  ${[ranked[0], ranked.at(-1)].map((a, i) => action("asset:" + a.key, identity(a, i ? "Худший результат" : "Лучший результат") + `<span class="badge ${tone(a.d)}">${pct(a.d)}</span>`, "line full item ghost")).join("")}
- <small>За последние ${num(((ranked[0].history.length - 1) * D.tick) / 3600)} ч • без вклада</small></section>`;
+ <small>Изменение за 24 ч • без вклада</small></section>`;
 }
 function feed() {
-  return `<div class="grid"><div>${pulse()}</div><section><h2>Новости рынка</h2>${D.news.map((n) => action("asset:" + n.key, `<small>${time(n.time, true)}• ${asset(n.key).name}</small>${n.text}`, "item ghost full")).join("") || '<p class="item">Новостей пока нет. Сюда попадают события после изменения цены.</p>'}</section></div>`;
+  const sorted = D.news.map((news, index) => ({ news, index })).sort((a, b) => b.news.time - a.news.time);
+  const visible = showAllNews ? sorted : sorted.slice(0, 3);
+  const items = visible.map(({ news, index }) => action("news:" + index, `<small>${time(news.time, true)} • ${asset(news.key).name}</small>${news.text}<small>Открыть реакцию курса →</small>`, "item ghost full")).join("");
+  const more = sorted.length > 3 ? action("more", showAllNews ? "Скрыть новости" : "Открыть больше", "more-news") : "";
+  return `<div class="grid"><div>${pulse()}</div><section><h2>Новости рынка</h2>${items || '<p class="item">Новостей пока нет. Сюда попадают события после изменения цены.</p>'}${more}</section></div>`;
 }
 function render() {
   $("main").innerHTML = { market, feed }[tab]();
@@ -189,7 +222,60 @@ function render() {
   const plot = $("#plot");
   if (!plot) return;
   $('[data-cmd="chart"]').ariaLabel = candles ? "Линия" : "Часовые свечи";
-  plot.onpointermove = plot.onpointerdown = (e) => {
+  let touchPoints = new Map(), pinchDistance = 0, lastGesture = 0;
+  const zoom = (direction, anchor = 0.5) => {
+    const selectedAsset = asset();
+    const dataHours = Math.max(D.tick / 3600, (selectedAsset.history.length - 1) * D.tick / 3600);
+    const maxHours = Math.min(hours, dataHours);
+    const minHours = Math.min(maxHours, Math.max(D.tick / 3600, 0.1));
+    const current = viewHours ?? maxHours;
+    const zoomFactor = 0.8;
+    const next = Math.max(minHours, Math.min(maxHours, current * (direction < 0 ? zoomFactor : 1 / zoomFactor)));
+    if (next !== current) {
+      const anchoredAgo = viewOffsetHours + (1 - anchor) * current;
+      viewHours = next;
+      const available = (asset().history.length * D.tick) / 3600;
+      const maxOffset = Math.max(0, available - next);
+      viewOffsetHours = Math.max(0, Math.min(maxOffset, anchoredAgo - (1 - anchor) * next));
+      zoomMarker = anchor;
+      render();
+    }
+  };
+  plot.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const box = plot.getBoundingClientRect();
+    zoom(e.deltaY > 0 ? 1 : -1, Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)));
+  }, { passive: false });
+  plot.onpointerdown = (e) => {
+    if (e.pointerType === "touch") {
+      touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPoints.size === 2) {
+        const points = [...touchPoints.values()];
+        pinchDistance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      }
+    }
+    showPlotTip(e);
+  };
+  plot.onpointermove = (e) => {
+    if (touchPoints.has(e.pointerId)) {
+      touchPoints.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touchPoints.size === 2) {
+        const points = [...touchPoints.values()];
+        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+        if (Math.abs(distance - pinchDistance) > 35 && Date.now() - lastGesture > 350) {
+          const direction = distance > pinchDistance ? -1 : 1;
+          const box = plot.getBoundingClientRect();
+          const anchor = Math.max(0, Math.min(1, ((points[0].x + points[1].x) / 2 - box.left) / box.width));
+          touchPoints.clear(); pinchDistance = 0; lastGesture = Date.now();
+          zoom(direction, anchor);
+          return;
+        }
+      }
+    }
+    showPlotTip(e);
+  };
+  plot.onpointerup = plot.onpointercancel = (e) => touchPoints.delete(e.pointerId);
+  function showPlotTip(e) {
     const box = plot.getBoundingClientRect(),
       h = series(asset()),
       p = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)),
@@ -199,8 +285,8 @@ function render() {
     tip.hidden = cursor.hidden = false;
     tip.textContent =
       time(
-        D.times.at(i - h.length) ??
-          D.updated - (h.length - 1 - i) * D.tick,
+        D.times[Math.max(0, D.times.length - h.length - Math.round((viewOffsetHours * 3600) / D.tick) + i)] ??
+          D.updated - (h.length - 1 - i + Math.round((viewOffsetHours * 3600) / D.tick)) * D.tick,
       ) +
       " • " +
       price(h[i]) +
@@ -231,9 +317,14 @@ function render() {
         ),
       ) + "px";
   };
-  plot.onpointerleave = plot.onpointercancel = () => {
+  plot.onpointerleave = () => {
     $("#tip").hidden = $("#cursor").hidden = true;
+    zoomMarker = null;
   };
+  if (zoomMarker !== null) {
+    const box = plot.getBoundingClientRect();
+    showPlotTip({ clientX: box.left + zoomMarker * box.width });
+  }
 }
 function clock() {
   if (!D) return;
@@ -241,7 +332,7 @@ function clock() {
   $("#clock").classList.toggle("late", left <= 0);
   $("#clock").textContent =
     left > 0
-      ? "Тик " +
+      ? "Обновление через " +
         Math.floor(left / 60) +
         ":" +
         String(left % 60).padStart(2, "0")
@@ -348,19 +439,46 @@ document.addEventListener("click", (e) => {
   switch (cmd) {
     case "retry":
       return request();
+    case "more":
+      showAllNews = !showAllNews;
+      break;
+    case "back":
+      key = null;
+      selectedNews = null;
+      tab = "market";
+      group = "all";
+      break;
     case "tab":
       tab = arg;
+      if (arg === "market") { key = null; selectedNews = null; }
       break;
+    case "news": {
+      selectedNews = D.news[Number(arg)];
+      if (!selectedNews) return;
+      key = selectedNews.key;
+      viewHours = Math.min(hours, Math.max(D.tick / 3600, (asset().history.length - 1) * D.tick / 3600));
+      viewOffsetHours = 0;
+      tab = "market";
+      group = "all";
+      break;
+    }
     case "group":
       group = arg;
       break;
     case "asset":
+      zoomMarker = null;
       key = arg;
+      selectedNews = null;
+      viewHours = Math.min(hours, Math.max(D.tick / 3600, (asset().history.length - 1) * D.tick / 3600));
+      viewOffsetHours = 0;
       tab = "market";
       if (group !== "all") group = asset().group;
       break;
     case "hours":
+      zoomMarker = null;
       hours = Number(arg);
+      viewHours = key ? Math.min(hours, Math.max(D.tick / 3600, (asset().history.length - 1) * D.tick / 3600)) : hours;
+      viewOffsetHours = 0;
       break;
     case "chart":
       candles = !candles;
