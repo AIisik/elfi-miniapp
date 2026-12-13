@@ -78,7 +78,8 @@ let D,
   candles = false,
   busy = false,
   timer,
-  staleRefresh = 0;
+  staleRefresh = 0,
+  channelPromptShown = false;
 const asset = (k = key) => D.assets.find((a) => a.key === k),
   delta = (h) => h.at(-1) / h[0] - 1,
   deltaForHours = (a, periodHours) => {
@@ -355,6 +356,19 @@ function modal(title, content) {
   if (!dialog.open) dialog.showModal();
   dialog.scrollTop = 0;
 }
+function offerChannelSubscription() {
+  if (channelPromptShown) return;
+  const promptKey = "elfi-channel-subscription-prompt-v1";
+  try {
+    if (localStorage.getItem(promptKey)) { channelPromptShown = true; return; }
+    localStorage.setItem(promptKey, "shown");
+  } catch {}
+  channelPromptShown = true;
+  modal(
+    "Новости о боте",
+    `<p>Подпишитесь на канал <b>@elfi_stocks</b> — там публикуются все новости и обновления о боте.</p>${action("subscribe", "Подписаться на канал", "primary")}${action("later", "Позже", "ghost")}`,
+  );
+}
 function toast(text) {
   const el = $("#toast");
   el.textContent = text;
@@ -414,6 +428,7 @@ async function request() {
     if (!dialog.open) {
       D = toState(json);
       render();
+      offerChannelSubscription();
     }
   } catch (e) {
     const msg =
@@ -444,6 +459,16 @@ document.addEventListener("click", (e) => {
   if (cmd === "close") return dialog.close();
   if (busy) return;
   switch (cmd) {
+    case "subscribe": {
+      dialog.close();
+      const channelUrl = "https://t.me/elfi_stocks";
+      if (tg?.openTelegramLink) tg.openTelegramLink(channelUrl);
+      else window.open(channelUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    case "later":
+      dialog.close();
+      return;
     case "retry":
       return request();
     case "more":
@@ -510,8 +535,44 @@ tg?.BackButton?.onClick(() => {
 function refresh() {
   if (D && !document.hidden && !dialog.open) request();
 }
-document.addEventListener("visibilitychange", refresh);
+let pendingAppUpdate = false;
+const currentAssetVersions = () => ({
+  script: new URL($("script[src*='js/app.js']")?.getAttribute("src") || "", location.href).searchParams.get("v"),
+  style: new URL($("link[rel='stylesheet']")?.getAttribute("href") || "", location.href).searchParams.get("v"),
+});
+async function checkForAppUpdate() {
+  if (document.hidden || busy) return;
+  try {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set("_version_check", Date.now());
+    const response = await fetch(url, { cache: "no-store", headers: { "Cache-Control": "no-cache" } });
+    if (!response.ok) return;
+    const html = await response.text();
+    const latest = new DOMParser().parseFromString(html, "text/html");
+    const script = latest.querySelector("script[src*='js/app.js']")?.getAttribute("src");
+    const style = latest.querySelector("link[rel='stylesheet']")?.getAttribute("href");
+    if (!script || !style) return;
+    const current = currentAssetVersions();
+    const version = (value) => new URL(value, location.href).searchParams.get("v");
+    if (version(script) !== current.script || version(style) !== current.style) {
+      if (dialog.open) pendingAppUpdate = true;
+      else location.reload();
+    }
+  } catch (error) {
+    console.warn("Не удалось проверить обновления приложения", error);
+  }
+}
+dialog.addEventListener("close", () => {
+  if (pendingAppUpdate) location.reload();
+});
+document.addEventListener("visibilitychange", () => {
+  refresh();
+  if (!document.hidden) checkForAppUpdate();
+});
+window.addEventListener("focus", checkForAppUpdate);
+tg?.onEvent?.("activated", checkForAppUpdate);
 setInterval(clock, 1000);
 setInterval(refresh, 30000);
+setInterval(checkForAppUpdate, 60000);
 request();
     
