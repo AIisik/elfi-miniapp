@@ -130,20 +130,26 @@ function graph(h, mini = false) {
       body += `<defs><linearGradient id="wash" x1="0" x2="0" y1="0" y2="1"><stop stop-color="${color}" stop-opacity=".29"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs><path d="${path}V200H3Z" fill="url(#wash)"/><circle cx="${x(h.length - 1)}" cy="${y(h.at(-1))}" r="6" fill="${color}"/>`;
     }
     const ticks = [16, 72, 128, 184];
-    const startIndex = Math.max(0, D.times.length - h.length - Math.round((viewOffsetHours * 3600) / D.tick));
-    const xLabels = [0, .25, .5, .75, 1].map((p) => {
-      const i = Math.round(p * (h.length - 1));
-      const stamp = D.times[startIndex + i] || D.updated - (h.length - 1 - i) * D.tick;
-      const label = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", hour: "2-digit", minute: "2-digit", ...((viewHours ?? hours) >= 24 ? { day: "2-digit", month: "2-digit" } : {}) }).format(new Date(stamp * 1000));
-      return `<text x="${x(i)}" y="198" text-anchor="${p === 0 ? "start" : p === 1 ? "end" : "middle"}" fill="#a8acb9" font-size="10">${label}</text>`;
-    }).join("");
-    body = ticks.map((v) => `<path d="M0 ${v}H600" stroke="#2B3139" stroke-dasharray="5 6"/>`).join("") + body + xLabels;
+    body = ticks.map((v) => `<path d="M0 ${v}H600" stroke="#2B3139" stroke-dasharray="5 6"/>`).join("") + body;
   }
   return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${body}</svg>`;
 }
 function priceAxis(h) {
   const low = Math.min(...h), high = Math.max(...h), span = high - low || 1;
   return `<div class="price-axis" aria-label="Шкала стоимости">${[0, 1 / 3, 2 / 3, 1].map((p) => `<span>${price(high - span * p)}</span>`).join("")}</div>`;
+}
+function timeAxis(h) {
+  const startIndex = Math.max(0, D.times.length - h.length - Math.round((viewOffsetHours * 3600) / D.tick));
+  const labels = [0, 0.5, 1].map((part) => {
+    const i = Math.round(part * (h.length - 1));
+    const stamp = D.times[startIndex + i] || D.updated - (h.length - 1 - i + Math.round((viewOffsetHours * 3600) / D.tick)) * D.tick;
+    const options = (viewHours ?? hours) > 24
+      ? { day: "2-digit", month: "2-digit" }
+      : { hour: "2-digit", minute: "2-digit" };
+    const label = new Intl.DateTimeFormat("ru-RU", { timeZone: "Europe/Moscow", ...options }).format(new Date(stamp * 1000));
+    return `<span>${label}</span>`;
+  }).join("");
+  return `<div class="time-axis"><span aria-hidden="true"></span><div class="time-axis-labels">${labels}</div></div>`;
 }
 function identity(a, caption) {
   return `<div class="row">${coin(a.key)}<div>${a.name}<small>${caption}</small></div></div>`;
@@ -179,6 +185,7 @@ function market() {
  <div class="line"><h2>${identity(a, a.key.toUpperCase() + " / $")}</h2><span class="mini">${groups[a.group].toUpperCase()}</span></div>
  <div class="line"><h1>${price(a.price)} $</h1><div class="right"><span class="badge ${tone(v)}">${pct(v)}</span><small>за ${periodLabel(hours)}</small></div></div>
  <div class="plot-layout">${priceAxis(h)}<div id="plot">${graph(h)}<div hidden id="cursor"></div><div hidden id="tip"></div></div></div>
+ ${timeAxis(h)}
  <div class="chart-legend"><span>Стоимость, $</span><span>Время, МСК</span></div>
  <div class="line chart-controls">${seg({ 24: "1 дн", 168: "7 дн", 720: "1 мес" }, hours, "hours")}
  ${action("chart", icon(candles ? "market" : "candle"), "ghost")}</div>
